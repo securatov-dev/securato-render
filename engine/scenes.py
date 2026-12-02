@@ -360,6 +360,111 @@ def counter(frame, d, t, s, a):
     return d
 
 
+# ---------------------------------------------------------------- photo
+_IMG = {}
+
+
+def _load_img(src):
+    """src: caminho local ou URL http(s). Cacheia por processo."""
+    if src in _IMG:
+        return _IMG[src]
+    from PIL import Image
+    import io, os
+    if str(src).startswith("http"):
+        import httpx
+        r = httpx.get(src, timeout=60, follow_redirects=True)
+        r.raise_for_status()
+        im = Image.open(io.BytesIO(r.content))
+    else:
+        im = Image.open(src)
+    im = im.convert("RGB")
+    _IMG[src] = im
+    return im
+
+
+def _cover(im, w, h, zoom, fx, fy):
+    from PIL import Image
+    s = max(w / im.width, h / im.height) * zoom
+    iw, ih = int(im.width * s) + 1, int(im.height * s) + 1
+    im2 = im.resize((iw, ih), Image.BILINEAR)
+    x = int((iw - w) * fx)
+    y = int((ih - h) * fy)
+    return im2.crop((x, y, x + w, y + h))
+
+
+_GRAD = {}
+
+
+def _gradient(w, h, strength):
+    from PIL import Image
+    k = (w, h, strength)
+    if k not in _GRAD:
+        g = Image.new("L", (1, h), 0)
+        for y in range(h):
+            bottom = max(0.0, (y - h * 0.38) / (h * 0.62)) ** 1.2 * 0.94 * strength
+            top = max(0.0, 1 - y / (h * 0.16)) * 0.6
+            g.putpixel((0, y), int(255 * min(1, bottom + top)))
+        _GRAD[k] = g.resize((w, h))
+    return _GRAD[k]
+
+
+def photo(frame, d, t, s, a):
+    """Foto real em tela cheia (mode=full) ou em card (mode=card), com zoom lento.
+    image (url/caminho), focus [fx, fy] 0..1, zoom_from, zoom_to, kicker?, lines[]?, accent_line (índice destacado em verde),
+    label{text,at}?, target{x,y,at}? (mira sobre a foto), tint 0..1"""
+    from PIL import Image, ImageEnhance
+    st, en = s["start"], s["end"]
+    try:
+        src = _load_img(s["image"])
+    except Exception:
+        return d
+    p = clamp((t - st) / max(0.1, en - st))
+    z = lerp(float(s.get("zoom_from", 1.04)), float(s.get("zoom_to", 1.14)), p)
+    fx, fy = (s.get("focus") or [0.5, 0.4])[:2]
+    mode = s.get("mode", "full")
+    if mode == "full":
+        img = _cover(src, W, H, z, fx, fy)
+        img = ImageEnhance.Color(img).enhance(0.8)
+        dark = Image.new("RGB", (W, H), BG)
+        img = Image.composite(dark, img, _gradient(W, H, float(s.get("tint", 1))))
+        if a < 1:
+            img = Image.blend(frame, img, a)
+        frame.paste(img, (0, 0))
+        d = ImageDraw.Draw(frame, "RGBA")
+        y = 1060
+    else:
+        cw, chh = 860, 1000
+        img = _cover(src, cw, chh, z, fx, fy)
+        img = ImageEnhance.Color(img).enhance(0.85)
+        m = Image.new("L", (cw, chh), 0)
+        ImageDraw.Draw(m).rounded_rectangle([0, 0, cw - 1, chh - 1], 40, fill=int(255 * a))
+        q = eo(prog(t, st, st + 0.4))
+        oy = int(330 + (1 - q) * 60)
+        frame.paste(img, (110, oy), m)
+        d = ImageDraw.Draw(frame, "RGBA")
+        rrect(d, [110, oy, 110 + cw, oy + chh], 40, outline=c(ACC, 0.9 * a), width=4)
+        y = oy + chh + 90
+    tg = s.get("target")
+    if tg:
+        q = eo(prog(t, _at(tg, "at", st + 0.6), _at(tg, "at", st + 0.6) + 0.6))
+        if q > 0:
+            target(d, tg.get("x", 540), tg.get("y", 640), lerp(260, 110, q), q * a, ACC, 6)
+    if s.get("kicker"):
+        q = eo(prog(t, st + 0.2, st + 0.5))
+        label(d, CX, y, s["kicker"], q * a, ACC, 34)
+        y += 120
+    acc_i = s.get("accent_line")
+    for i, ln in enumerate(s.get("lines", [])[:2]):
+        q = pop(t, _at(s, "lines_at", st + 0.3) + i * 0.15)
+        f = fit(d, ln, "black", 110, 920)
+        text(d, (CX, lerp(y + 30, y, q) + i * 120), ln, f, ACC if i == acc_i else WHITE, q * a)
+    lab = s.get("label")
+    if lab:
+        q = eo(prog(t, _at(lab, "at", st + 1), _at(lab, "at", st + 1) + 0.3))
+        label(d, CX, (y - 160) if mode == "card" else 1340, lab["text"], q * a, ACC, 34)
+    return d
+
+
 SCENES = {
     "headline": headline,
     "stamp": stamp_scene,
@@ -370,4 +475,5 @@ SCENES = {
     "target": target_scene,
     "handoff": handoff,
     "counter": counter,
+    "photo": photo,
 }
