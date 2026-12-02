@@ -1,0 +1,224 @@
+{
+  "audio_url": "https://exemplo.com/narracao.mp3",
+  "segments": [
+    {
+      "start": 0.0,
+      "end": 2.74,
+      "text": "Você manda mensagem pra uma loja às três da manhã."
+    },
+    {
+      "start": 3.11,
+      "end": 5.07,
+      "text": "E recebe resposta em dois segundos."
+    },
+    {
+      "start": 5.35,
+      "end": 6.49,
+      "text": "Não tem ninguém acordado."
+    },
+    {
+      "start": 6.86,
+      "end": 7.66,
+      "text": "Tem uma automação."
+    },
+    {
+      "start": 8.06,
+      "end": 8.69,
+      "text": "Funciona assim:"
+    },
+    {
+      "start": 9.1,
+      "end": 11.2,
+      "text": "sua mensagem chega e dispara um gatilho."
+    },
+    {
+      "start": 11.54,
+      "end": 13.03,
+      "text": "Esse gatilho liga um fluxo,"
+    },
+    {
+      "start": 13.33,
+      "end": 15.13,
+      "text": "tipo uma linha de montagem digital."
+    },
+    {
+      "start": 15.49,
+      "end": 19.18,
+      "text": "Uma inteligência artificial lê o que você escreveu e entende o que você quer."
+    },
+    {
+      "start": 19.46,
+      "end": 21.21,
+      "text": "Depois consulta o sistema da loja:"
+    },
+    {
+      "start": 21.5,
+      "end": 23.83,
+      "text": "estoque, preço, prazo de entrega."
+    },
+    {
+      "start": 24.09,
+      "end": 25.91,
+      "text": "E monta a resposta em segundos."
+    },
+    {
+      "start": 26.18,
+      "end": 27.93,
+      "text": "Mas a parte mais inteligente é outra:"
+    },
+    {
+      "start": 28.24,
+      "end": 31.88,
+      "text": "quando a conversa complica, a automação chama um humano e sai de cena."
+    },
+    {
+      "start": 32.16,
+      "end": 34.93,
+      "text": "Segue pra entender como a internet funciona por dentro."
+    }
+  ],
+  "keywords": [
+    "três",
+    "manhã",
+    "dois",
+    "segundos",
+    "ninguém",
+    "automação",
+    "gatilho",
+    "fluxo",
+    "montagem",
+    "inteligência",
+    "artificial",
+    "entende",
+    "estoque",
+    "preço",
+    "prazo",
+    "humano",
+    "segue",
+    "internet"
+  ],
+  "scenes": [
+    {
+      "type": "chat",
+      "start": 0,
+      "end": 5.25,
+      "clock": "03:00",
+      "clock_sub": "MADRUGADA",
+      "contact": "Loja de Tênis",
+      "typing": [
+        3.0,
+        3.9
+      ],
+      "messages": [
+        {
+          "text": "Oi! Tem o tênis no 42?",
+          "from": "me",
+          "at": 0.8
+        },
+        {
+          "text": "Tem sim! Entrega amanhã.",
+          "from": "them",
+          "at": 3.9
+        }
+      ],
+      "badge": {
+        "text": "RESPONDEU EM 2s",
+        "at": 4.2
+      }
+    },
+    {
+      "type": "stamp",
+      "start": 5.3,
+      "end": 7.95,
+      "text": "AUTOMAÇÃO",
+      "at": 6.86,
+      "sub": {
+        "text": "0 PESSOAS ONLINE",
+        "at": 5.4
+      }
+    },
+    {
+      "type": "flow",
+      "start": 8.0,
+      "end": 26.1,
+      "rail_at": 11.54,
+      "titles": [
+        {
+          "text": "COMO FUNCIONA",
+          "at": 8.06
+        },
+        {
+          "text": "UM FLUXO",
+          "at": 11.54
+        },
+        {
+          "text": "LINHA DE MONTAGEM DIGITAL",
+          "at": 13.33
+        }
+      ],
+      "nodes": [
+        {
+          "title": "GATILHO",
+          "sub": "chegou mensagem nova",
+          "icon": "bolt",
+          "at": 9.1
+        },
+        {
+          "title": "INTELIGÊNCIA ARTIFICIAL",
+          "sub": "lê e entende a intenção",
+          "icon": "ai",
+          "at": 15.49
+        },
+        {
+          "title": "CONSULTA O SISTEMA",
+          "icon": "db",
+          "at": 19.46,
+          "chips": [
+            {
+              "text": "estoque",
+              "at": 21.5
+            },
+            {
+              "text": "preço",
+              "at": 22.3
+            },
+            {
+              "text": "prazo",
+              "at": 23.0
+            }
+          ]
+        },
+        {
+          "title": "RESPOSTA ENVIADA",
+          "sub": "tudo em segundos",
+          "icon": "check",
+          "at": 24.09
+        }
+      ],
+      "badge": {
+        "text": "1,8 s",
+        "at": 24.4
+      }
+    },
+    {
+      "type": "handoff",
+      "start": 26.15,
+      "end": 32.05,
+      "kicker": "A PARTE MAIS",
+      "title": "INTELIGENTE",
+      "message": {
+        "text": "Veio errado, quero trocar!",
+        "at": 28.24
+      },
+      "handoff_at": 29.6,
+      "badge": {
+        "text": "HUMANO ASSUMIU A CONVERSA",
+        "at": 30.6
+      }
+    }
+  ],
+  "cta": {
+    "at": 32.16
+  },
+  "caption": "Quem responde a loja às 3 da manhã? 👀\n\n#automacao #ia #whatsapp"
+}

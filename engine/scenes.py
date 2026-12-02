@@ -1,0 +1,373 @@
+"""Biblioteca de cenas. Cada cena recebe o frame, o draw, o tempo t, a spec da cena e o alpha da cena.
+
+Todos os tempos ("at") são absolutos em segundos, no mesmo relógio do áudio.
+"""
+import math
+from PIL import ImageDraw
+from .core import *
+
+CX = 540
+
+
+def _at(s, key, default):
+    v = s.get(key)
+    return float(v) if v is not None else float(default)
+
+
+def _redraw(frame):
+    return ImageDraw.Draw(frame, "RGBA")
+
+
+# ---------------------------------------------------------------- headline
+def headline(frame, d, t, s, a):
+    """kicker?, lines[], strike_at?, pill{text,at}?, label{text,at}?"""
+    st = s["start"]
+    y = 560
+    if s.get("kicker"):
+        p = eo(prog(t, st, st + 0.35))
+        label(d, CX, y, s["kicker"], p * a, ACC, 34)
+        y += 150
+    lines = s.get("lines", [])
+    la = _at(s, "lines_at", st + 0.1)
+    for i, ln in enumerate(lines):
+        p = pop(t, la + i * 0.08)
+        f = fit(d, ln, "black", 118, 900)
+        text(d, (CX, lerp(y + 40, y, p) + i * 130), ln, f, WHITE, p * a)
+    if s.get("strike_at") is not None and lines:
+        ps = eo(prog(t, float(s["strike_at"]), float(s["strike_at"]) + 0.3))
+        if ps > 0:
+            f = fit(d, lines[0], "black", 118, 900)
+            w = d.textlength(lines[0], font=f)
+            yy = y + 5
+            d.line([(CX - w / 2, yy), (CX - w / 2 + w * ps, yy)], fill=c(RED, a), width=14)
+    yb = y + len(lines) * 130 + 60
+    pill = s.get("pill")
+    if pill:
+        p = pop(t, _at(pill, "at", st + 0.6))
+        if p > 0:
+            f = fit(d, pill["text"], "black", 92 * lerp(0.6, 1, p), 860)
+            bb = d.textbbox((CX, yb), pill["text"], font=f, anchor="mm")
+            rrect(d, [bb[0] - 28, bb[1] - 20, bb[2] + 28, bb[3] + 22], 16, fill=c(ACC, p * a))
+            text(d, (CX, yb), pill["text"], f, BG, p * a)
+        yb += 170
+    lab = s.get("label")
+    if lab:
+        p = eo(prog(t, _at(lab, "at", st + 0.8), _at(lab, "at", st + 0.8) + 0.3))
+        label(d, CX, yb, lab["text"], p * a, ACC, 34)
+    return d
+
+
+# ---------------------------------------------------------------- stamp
+def stamp_scene(frame, d, t, s, a):
+    """text, at?, sub{text,at}?"""
+    at = _at(s, "at", s["start"])
+    p = pop(t, at, 0.3)
+    stamp(frame, s["text"], CX, 820, 120, ACC, p * a, s.get("angle", 6), lerp(1.6, 1, p))
+    d = _redraw(frame)
+    sub = s.get("sub")
+    if sub:
+        q = eo(prog(t, _at(sub, "at", at + 0.5), _at(sub, "at", at + 0.5) + 0.3))
+        label(d, CX, 1080, sub["text"], q * a, ACC, 34)
+    return d
+
+
+# ---------------------------------------------------------------- list
+def list_scene(frame, d, t, s, a):
+    """kicker?, title, items[{title, sub?, at}] (até 4)"""
+    st = s["start"]
+    p = eo(prog(t, st, st + 0.4))
+    if s.get("kicker"):
+        text(d, (CX, lerp(400, 380, p)), s["kicker"], fit(d, s["kicker"], "bold", 54, 900), GREY, p * a)
+    text(d, (CX, lerp(480, 460, p)), s.get("title", ""), fit(d, s.get("title", ""), "black", 100, 900), WHITE, p * a)
+    items = s.get("items", [])[:4]
+    gap = 215 if len(items) <= 3 else 180
+    hh = 175 if len(items) <= 3 else 150
+    for i, it in enumerate(items):
+        t0 = _at(it, "at", st + 0.5 + i * 0.6)
+        q = eo(prog(t, t0, t0 + 0.4))
+        if q <= 0:
+            continue
+        nxt = _at(items[i + 1], "at", 1e9) if i + 1 < len(items) else s["end"]
+        active = t0 <= t < nxt
+        col = ACC if active else WHITE
+        y = 620 + i * gap
+        x = lerp(240, 120, q)
+        rrect(d, [x, y, x + 840, y + hh], 28, fill=c((20, 22, 30), 0.95 * q * a),
+              outline=c(col, (0.9 if active else 0.25) * q * a), width=3)
+        cy = y + hh / 2
+        d.ellipse([x + 34, cy - 45, x + 124, cy + 45], fill=c(col, q * a))
+        text(d, (x + 79, cy), str(i + 1), F("black", 54), BG, q * a)
+        has_sub = bool(it.get("sub"))
+        text(d, (x + 160, cy - (22 if has_sub else 0)), it["title"], fit(d, it["title"], "black", 50, 640), col, q * a, anchor="lm")
+        if has_sub:
+            text(d, (x + 160, cy + 32), it["sub"], fit(d, it["sub"], "reg", 32, 640), GREY, q * a, anchor="lm")
+    return d
+
+
+# ---------------------------------------------------------------- compare
+def compare(frame, d, t, s, a):
+    """kicker?, title?, rows[{name, sub?, value 0..1, at?}], winner (índice), winner_at?, winner_text?, note?"""
+    st = s["start"]
+    p = eo(prog(t, st, st + 0.4))
+    if s.get("kicker"):
+        text(d, (CX, 380), s["kicker"], fit(d, s["kicker"], "mono", 34, 900), GREY, p * a)
+    if s.get("title"):
+        text(d, (CX, 440), s["title"], fit(d, s["title"], "mono", 38, 900), ACC, p * a)
+    rows = s.get("rows", [])[:3]
+    win = s.get("winner")
+    for i, r in enumerate(rows):
+        t0 = _at(r, "at", st + 0.5 + i * 0.3)
+        q = eo(prog(t, t0, t0 + 0.35))
+        if q <= 0:
+            continue
+        col = ACC if i == win else WHITE
+        y = 600 + i * 280
+        text(d, (130, y), r["name"], fit(d, r["name"], "black", 56, 820), col, q * a, anchor="lm")
+        if r.get("sub"):
+            text(d, (130, y + 58), r["sub"], fit(d, r["sub"], "reg", 32, 820), GREY, q * a, anchor="lm")
+        rrect(d, [130, y + 110, 950, y + 170], 30, fill=c(WHITE, 0.08 * q * a))
+        g = eo(prog(t, t0 + 0.3, t0 + 1.4)) * clamp(float(r.get("value", 0.5)))
+        if g > 0.02:
+            rrect(d, [130, y + 110, 130 + 820 * g, y + 170], 30, fill=c(col, (0.55 if col == WHITE else 1) * q * a))
+    if win is not None and win < len(rows):
+        pw = pop(t, _at(s, "winner_at", st + 2.2), 0.35)
+        if pw > 0:
+            stamp(frame, s.get("winner_text", "VENCEU"), 820, 600 + win * 280 - 30, 54, ACC, pw * a, -8, lerp(1.5, 1, pw))
+            d = _redraw(frame)
+    if s.get("note"):
+        text(d, (CX, 1330), s["note"], F("reg", 26), GREY, p * a * 0.8)
+    return d
+
+
+# ---------------------------------------------------------------- chat
+def _bubble(d, x, y, w, txt, mine, a, f):
+    h = 96
+    if mine:
+        rrect(d, [x - w, y, x, y + h], 30, fill=c((38, 92, 66), a))
+        text(d, (x - w + 30, y + h / 2), txt, f, WHITE, a, anchor="lm")
+    else:
+        rrect(d, [x, y, x + w, y + h], 30, fill=c((34, 38, 40), a))
+        text(d, (x + 30, y + h / 2), txt, f, WHITE, a, anchor="lm")
+
+
+def chat(frame, d, t, s, a):
+    """clock?, clock_sub?, contact, messages[{text, from: me|them, at}], typing[t0,t1]?, badge{text,at}?"""
+    st = s["start"]
+    p = eo(prog(t, st, st + 0.5))
+    top = 580
+    if s.get("clock"):
+        text(d, (CX, lerp(420, 400, p)), s["clock"], F("black", 170), WHITE, p * a)
+        if s.get("clock_sub"):
+            text(d, (CX, 505), s["clock_sub"], F("mono", 30), GREY, p * a)
+    else:
+        top = 420
+    x0, x1 = 150, 930
+    bottom = top + 680
+    rrect(d, [x0, top, x1, bottom], 50, fill=c((14, 18, 16), p * a), outline=c(WHITE, 0.15 * p * a), width=2)
+    d.ellipse([x0 + 40, top + 35, x0 + 110, top + 105], fill=c(ACC2, p * a))
+    text(d, (x0 + 135, top + 58), s.get("contact", "Contato"), F("bold", 36), WHITE, p * a, anchor="lm")
+    ty = s.get("typing")
+    typing = ty and float(ty[0]) <= t < float(ty[1])
+    text(d, (x0 + 135, top + 92), "digitando..." if typing else "online", F("reg", 26), ACC, p * a, anchor="lm")
+    d.line([(x0, top + 135), (x1, top + 135)], fill=c(WHITE, 0.08 * p * a), width=2)
+    f = F("semi", 36)
+    y = top + 180
+    for m in s.get("messages", [])[:4]:
+        q = pop(t, _at(m, "at", st + 0.5), 0.35)
+        mine = m.get("from", "me") == "me"
+        if q > 0:
+            w = min(700, d.textlength(m["text"], font=f) + 60)
+            if mine:
+                _bubble(d, x1 - 40, y + (1 - q) * 70, w, m["text"], True, q * a, f)
+            else:
+                _bubble(d, x0 + 40, y + (1 - q) * 70, w, m["text"], False, q * a, f)
+        y += 125
+    if typing:
+        for k in range(3):
+            bb = 0.5 + 0.5 * math.sin(t * 12 - k)
+            d.ellipse([x0 + 70 + k * 36, y + 20 - 8 * bb, x0 + 92 + k * 36, y + 42 - 8 * bb], fill=c(GREY, a))
+    b = s.get("badge")
+    if b:
+        q = eo(prog(t, _at(b, "at", st + 1), _at(b, "at", st + 1) + 0.3))
+        label(d, CX, bottom - 130, b["text"], q * a, ACC, 34)
+    return d
+
+
+# ---------------------------------------------------------------- flow
+NY = [520, 745, 970, 1195]
+
+
+def flow(frame, d, t, s, a):
+    """titles[{text, at}], nodes[{title, sub?, icon?: bolt|ai|db|check|text, at, chips[{text,at}]?}] (até 4), rail_at?, badge{text,at}?"""
+    st = s["start"]
+    p = eo(prog(t, st, st + 0.35))
+    titles = s.get("titles") or [{"text": s.get("title", ""), "at": st}]
+    cur = titles[0]["text"]
+    for ti in titles:
+        if t >= _at(ti, "at", st):
+            cur = ti["text"]
+    text(d, (CX, 330), cur, fit(d, cur, "black", 70, 900), WHITE, p * a)
+    nodes = s.get("nodes", [])[:4]
+    if not nodes:
+        return d
+    n = len(nodes)
+    rail_at = _at(s, "rail_at", _at(nodes[0], "at", st) + 1.0)
+    rail = eo(prog(t, rail_at, rail_at + 1.0))
+    if rail > 0 and n > 1:
+        ytop, ybot = NY[0] + 75, NY[0] + 75 + (NY[n - 1] - NY[0]) * rail
+        d.line([(CX, ytop), (CX, ybot)], fill=c(ACC, 0.25 * a), width=6)
+        if rail >= 1:
+            ph = (t * 140) % 50
+            y = ytop + ph
+            while y < ybot:
+                d.line([(CX, y), (CX, min(y + 22, ybot))], fill=c(ACC, 0.8 * a), width=6)
+                y += 50
+    for i, nd in enumerate(nodes):
+        y = NY[i]
+        t0 = _at(nd, "at", st + 0.4 + i * 1.5)
+        appear = pop(t, t0)
+        slot = eo(prog(t, rail_at + i * 0.15, rail_at + 0.4 + i * 0.15))
+        if appear <= 0:
+            if slot > 0:
+                rrect(d, [130, y, 950, y + 150], 30, fill=c(BG, 0.9 * a), outline=c(WHITE, 0.12 * slot * a), width=3)
+            continue
+        q = appear
+        nxt = _at(nodes[i + 1], "at", 1e9) if i + 1 < n else s["end"] + 1
+        active = t0 <= t < nxt
+        col = ACC if active else WHITE
+        sc = lerp(0.9, 1, q)
+        w2, h2 = 410 * sc, 75 * sc
+        rrect(d, [CX - w2, y + 75 - h2, CX + w2, y + 75 + h2], 30, fill=c(CARD, q * a),
+              outline=c(col, (0.95 if active else 0.3) * q * a), width=4 if active else 3)
+        ix, iy = 215, y + 75
+        d.ellipse([ix - 48, iy - 48, ix + 48, iy + 48], fill=c(col, q * a))
+        icon = nd.get("icon", ["bolt", "ai", "db", "check"][i % 4])
+        if icon == "bolt":
+            bolt(d, ix, iy, 0.9, BG, q * a)
+        elif icon == "ai":
+            text(d, (ix, iy), "IA", F("black", 40), BG, q * a)
+        elif icon == "db":
+            for k in range(3):
+                rrect(d, [ix - 24, iy - 26 + k * 18, ix + 24, iy - 14 + k * 18], 5, fill=c(BG, q * a))
+        elif icon == "check":
+            d.line([(ix - 22, iy + 2), (ix - 6, iy + 18), (ix + 24, iy - 16)], fill=c(BG, q * a), width=9)
+        else:
+            text(d, (ix, iy), str(icon)[:2], F("black", 40), BG, q * a)
+        text(d, (295, y + 52), nd["title"], fit(d, nd["title"], "black", 40, 600), col, q * a, anchor="lm")
+        chips = nd.get("chips")
+        if chips:
+            for k, ch in enumerate(chips[:3]):
+                cq = pop(t, _at(ch, "at", t0 + 0.5 + k * 0.4), 0.3)
+                if cq <= 0:
+                    continue
+                cx0 = 295 + k * 190
+                rrect(d, [cx0, y + 82, cx0 + 170, y + 126], 22, fill=c(ACC, 0.15 * cq * a), outline=c(ACC, cq * a), width=2)
+                text(d, (cx0 + 85, y + 104), ch["text"], fit(d, ch["text"], "mono", 28, 150), ACC, cq * a)
+        elif nd.get("sub"):
+            text(d, (295, y + 104), nd["sub"], fit(d, nd["sub"], "reg", 32, 600), GREY, q * a, anchor="lm")
+    # pacote percorrendo o fluxo
+    t_first = _at(nodes[0], "at", st)
+    if t >= t_first:
+        idx = max(i for i, nd in enumerate(nodes) if t >= _at(nd, "at", st + 0.4 + i * 1.5))
+        t0 = _at(nodes[idx], "at", st)
+        yA = NY[idx - 1] + 75 if idx > 0 else 380
+        yB = NY[idx] + 75
+        py = lerp(yA, yB, eo(prog(t, t0 - 0.05, t0 + 0.45)))
+        glow = 0.5 + 0.5 * math.sin(t * 8)
+        d.ellipse([CX + 380 - 22, py - 22, CX + 380 + 22, py + 22], fill=c(ACC, a))
+        d.ellipse([CX + 380 - 36, py - 36, CX + 380 + 36, py + 36], outline=c(ACC, 0.4 * glow * a), width=4)
+    b = s.get("badge")
+    if b:
+        q = eo(prog(t, _at(b, "at", s["end"] - 1.5), _at(b, "at", s["end"] - 1.5) + 0.3))
+        label(d, CX, 1365, b["text"], q * a, ACC, 40)
+    return d
+
+
+# ---------------------------------------------------------------- target
+def target_scene(frame, d, t, s, a):
+    """text, at?, label{text,at}?"""
+    at = _at(s, "at", s["start"])
+    p = eo(prog(t, at, at + 0.7))
+    r = lerp(380, 210, p)
+    target(d, CX, 760, r, p * a, ACC, 7)
+    spin = (t - at) * 25
+    for k in range(12):
+        ang = math.radians(spin + k * 30)
+        d.line([(CX + math.cos(ang) * (r + 40), 760 + math.sin(ang) * (r + 40)),
+                (CX + math.cos(ang) * (r + 62), 760 + math.sin(ang) * (r + 62))], fill=c(ACC, 0.5 * p * a), width=4)
+    q = pop(t, at + 0.4)
+    if q > 0:
+        text(d, (CX, 760), s["text"], fit(d, s["text"], "black", 120 * lerp(0.7, 1, q), 380), WHITE, q * a)
+    lab = s.get("label")
+    if lab:
+        q2 = eo(prog(t, _at(lab, "at", at + 1.2), _at(lab, "at", at + 1.2) + 0.4))
+        label(d, CX, 1110, lab["text"], q2 * a, ACC, 40)
+    return d
+
+
+# ---------------------------------------------------------------- handoff
+def handoff(frame, d, t, s, a):
+    """kicker?, title?, message{text, at}?, handoff_at, left_label?, left_after?, right_label?, badge{text,at}?"""
+    st = s["start"]
+    p = eo(prog(t, st, st + 0.4))
+    if s.get("kicker"):
+        text(d, (CX, 330), s["kicker"], fit(d, s["kicker"], "bold", 50, 900), GREY, p * a)
+    if s.get("title"):
+        text(d, (CX, 410), s["title"], fit(d, s["title"], "black", 96, 900), ACC, p * a)
+    m = s.get("message")
+    if m:
+        q = pop(t, _at(m, "at", st + 1), 0.35)
+        if q > 0:
+            f = F("semi", 36)
+            w = min(700, d.textlength(m["text"], font=f) + 60)
+            _bubble(d, 900, 520, w, m["text"], True, q * a, f)
+            d.ellipse([900 - w - 75, 535, 900 - w - 15, 595], fill=c(RED, q * a))
+            text(d, (900 - w - 45, 565), "!", F("black", 44), WHITE, q * a)
+    hat = _at(s, "handoff_at", st + 2.5)
+    hand = eo(prog(t, hat, hat + 0.8))
+    robot(d, 300, 870, 1.0, ACC if hand < 0.5 else GREY, p * a * lerp(1, 0.3, hand), t)
+    text(d, (300, 1010), s.get("left_after", "IA PAUSADA") if hand > 0.5 else s.get("left_label", "IA"),
+         F("mono", 30), GREY if hand > 0.5 else ACC, p * a)
+    hc = ACC if hand > 0.5 else GREY
+    person(d, 780, 880, 1.0, hc, p * a * lerp(0.35, 1, hand))
+    text(d, (780, 1010), s.get("right_label", "ATENDENTE"), F("mono", 30), hc, p * a)
+    if hand > 0:
+        xb = lerp(420, 660, hand)
+        d.line([(420, 860), (xb, 860)], fill=c(ACC, a), width=8)
+        if hand > 0.9:
+            d.polygon([(xb + 10, 860), (xb - 18, 842), (xb - 18, 878)], fill=c(ACC, a))
+    b = s.get("badge")
+    if b:
+        q4 = pop(t, _at(b, "at", hat + 1.0))
+        label(d, CX, 1160, b["text"], q4 * a, ACC, 34)
+    return d
+
+
+# ---------------------------------------------------------------- counter
+def counter(frame, d, t, s, a):
+    """from, to, decimals?, prefix?, suffix?, label?, count_from_at?, count_to_at?"""
+    st = s["start"]
+    p = pop(t, st)
+    t0 = _at(s, "count_from_at", st + 0.2)
+    t1 = _at(s, "count_to_at", s["end"] - 0.6)
+    v = lerp(float(s.get("from", 0)), float(s.get("to", 100)), eo(prog(t, t0, t1)))
+    dec = int(s.get("decimals", 0))
+    num = f"{v:,.{dec}f}".replace(",", "X").replace(".", ",").replace("X", ".")
+    txt = f"{s.get('prefix', '')}{num}{s.get('suffix', '')}"
+    text(d, (CX, 800), txt, fit(d, txt, "black", 190 * lerp(0.7, 1, p), 940), ACC, p * a)
+    if s.get("label"):
+        text(d, (CX, 960), s["label"], fit(d, s["label"], "semi", 46, 900), WHITE, p * a)
+    return d
+
+
+SCENES = {
+    "headline": headline,
+    "stamp": stamp_scene,
+    "list": list_scene,
+    "compare": compare,
+    "chat": chat,
+    "flow": flow,
+    "target": target_scene,
+    "handoff": handoff,
+    "counter": counter,
+}

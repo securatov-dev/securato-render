@@ -1,0 +1,212 @@
+"""Securato Render — API que transforma um JSON de cenas + narração em Reel MP4 (1080x1920).
+
+Fluxo: POST /render -> {id}  |  GET /jobs/{id} -> status  |  GET /files/{id}.mp4 -> vídeo (URL pública p/ o Instagram)
+"""
+import base64, json, os, queue, threading, time, traceback, uuid
+import httpx
+from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi.responses import FileResponse, JSONResponse
+from engine.render import render_video, probe_duration
+
+API_KEY = os.environ.get("API_KEY", "")
+DATA = os.environ.get("DATA_DIR", "/data")
+PUBLIC_URL = os.environ.get("PUBLIC_URL", "").rstrip("/")
+ELEVEN_KEY = os.environ.get("ELEVENLABS_API_KEY", "")
+TTS_MODEL = os.environ.get("TTS_MODEL", "eleven_v3")
+KEEP_DAYS = float(os.environ.get("KEEP_DAYS", "7"))
+os.makedirs(f"{DATA}/jobs", exist_ok=True)
+os.makedirs(f"{DATA}/out", exist_ok=True)
+os.makedirs(f"{DATA}/audio", exist_ok=True)
+
+app = FastAPI(title="Securato Render", version="1.0")
+Q: "queue.Queue[str]" = queue.Queue()
+LOCK = threading.Lock()
+
+
+def _job_path(jid):
+    return f"{DATA}/jobs/{jid}.json"
+
+
+def save_job(job):
+    with LOCK:
+        tmp = _job_path(job["id"]) + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump(job, f, ensure_ascii=False)
+        os.replace(tmp, _job_path(job["id"]))
+
+
+def load_job(jid):
+    p = _job_path(jid)
+    if not os.path.exists(p):
+        return None
+    with open(p) as f:
+        return json.load(f)
+
+
+def check_key(key):
+    if not API_KEY:
+        raise HTTPException(500, "API_KEY não configurada no servidor")
+    if key != API_KEY:
+        raise HTTPException(401, "API key inválida")
+
+
+def file_url(request_base, jid):
+    base = PUBLIC_URL or request_base.rstrip("/")
+    return f"{base}/files/{jid}.mp4"
+
+
+# ------------------------------------------------------------------ áudio
+def fetch_audio(job, spec):
+    path = f"{DATA}/audio/{job['id']}.mp3"
+    if spec.get("audio_base64"):
+        with open(path, "wb") as f:
+            f.write(base64.b64decode(spec["audio_base64"]))
+    elif spec.get("audio_url"):
+        with httpx.Client(timeout=120, follow_redirects=True) as c:
+            r = c.get(spec["audio_url"])
+            r.raise_for_status()
+            with open(path, "wb") as f:
+                f.write(r.content)
+    elif spec.get("tts"):
+        tts = spec["tts"]
+        if not ELEVEN_KEY:
+            raise RuntimeError("ELEVENLABS_API_KEY não configurada")
+        body = {"text": tts["text"], "model_id": tts.get("model_id", TTS_MODEL)}
+        if tts.get("voice_settings"):
+            body["voice_settings"] = tts["voice_settings"]
+        with httpx.Client(timeout=300) as c:
+            r = c.post(f"https://api.elevenlabs.io/v1/text-to-speech/{tts['voice_id']}/with-timestamps",
+                       headers={"xi-api-key": ELEVEN_KEY}, json=body)
+            if r.status_code >= 400:
+                raise RuntimeError(f"ElevenLabs {r.status_code}: {r.text[:300]}")
+            data = r.json()
+        with open(path, "wb") as f:
+            f.write(base64.b64decode(data["audio_base64"]))
+        if not spec.get("alignment"):
+            spec["alignment"] = data.get("alignment") or data.get("normalized_alignment")
+    else:
+        raise RuntimeError("informe audio_url, audio_base64 ou tts")
+    return path, spec
+
+
+# ------------------------------------------------------------------ worker
+def worker():
+    while True:
+        jid = Q.get()
+        job = load_job(jid)
+        if not job:
+            continue
+        try:
+            job.update(status="processing", started_at=time.time())
+            save_job(job)
+            spec = job["spec"]
+            audio, spec = fetch_audio(job, spec)
+            job["duration"] = probe_duration(audio)
+            out = f"{DATA}/out/{jid}.mp4"
+
+            def prog(p):
+                job["progress"] = round(p, 3)
+                save_job(job)
+
+            render_video(spec, audio, out, progress=prog)
+            job.update(status="done", progress=1.0, finished_at=time.time(), file=out)
+            job.pop("spec", None)
+            save_job(job)
+        except Exception as e:
+            job.update(status="error", error=str(e), trace=traceback.format_exc()[-2000:], finished_at=time.time())
+            job.pop("spec", None)
+            save_job(job)
+        cb = job.get("callback_url")
+        if cb:
+            try:
+                httpx.post(cb, json=public_job(job), timeout=20)
+            except Exception:
+                pass
+        Q.task_done()
+
+
+def janitor():
+    while True:
+        cutoff = time.time() - KEEP_DAYS * 86400
+        for sub in ("out", "audio", "jobs"):
+            d = f"{DATA}/{sub}"
+            for fn in os.listdir(d):
+                p = os.path.join(d, fn)
+                try:
+                    if os.path.getmtime(p) < cutoff:
+                        os.remove(p)
+                except OSError:
+                    pass
+        time.sleep(3600)
+
+
+def public_job(job):
+    out = {k: job.get(k) for k in ("id", "status", "progress", "error", "duration", "created_at", "finished_at", "ref")}
+    if job.get("status") == "done":
+        out["video_url"] = job.get("video_url")
+    out["caption"] = job.get("caption")
+    return out
+
+
+@app.on_event("startup")
+def _start():
+    # retoma jobs que ficaram na fila se o container reiniciou
+    for fn in sorted(os.listdir(f"{DATA}/jobs")):
+        if fn.endswith(".json"):
+            j = load_job(fn[:-5])
+            if j and j.get("status") in ("queued", "processing") and j.get("spec"):
+                j["status"] = "queued"
+                save_job(j)
+                Q.put(j["id"])
+    threading.Thread(target=worker, daemon=True).start()
+    threading.Thread(target=janitor, daemon=True).start()
+
+
+# ------------------------------------------------------------------ rotas
+@app.get("/health")
+def health():
+    return {"ok": True, "queue": Q.qsize(), "tts": bool(ELEVEN_KEY)}
+
+
+@app.post("/render")
+async def render(request: Request, x_api_key: str = Header(default="")):
+    check_key(x_api_key)
+    spec = await request.json()
+    if not isinstance(spec, dict) or not spec.get("scenes"):
+        raise HTTPException(400, "JSON precisa ter 'scenes'")
+    if not (spec.get("audio_url") or spec.get("audio_base64") or spec.get("tts")):
+        raise HTTPException(400, "informe audio_url, audio_base64 ou tts")
+    # idempotência: mesmo 'ref' não gera vídeo duplicado
+    ref = spec.get("ref")
+    if ref:
+        for fn in os.listdir(f"{DATA}/jobs"):
+            j = load_job(fn[:-5]) if fn.endswith(".json") else None
+            if j and j.get("ref") == ref and j.get("status") in ("queued", "processing", "done"):
+                return JSONResponse(public_job(j) | {"duplicate": True})
+    jid = uuid.uuid4().hex
+    job = {"id": jid, "status": "queued", "progress": 0, "created_at": time.time(), "ref": ref,
+           "callback_url": spec.pop("callback_url", None), "caption": spec.get("caption"),
+           "video_url": file_url(str(request.base_url), jid), "spec": spec}
+    save_job(job)
+    Q.put(jid)
+    return public_job(job) | {"status_url": f"{(PUBLIC_URL or str(request.base_url).rstrip('/'))}/jobs/{jid}"}
+
+
+@app.get("/jobs/{jid}")
+def get_job(jid: str, x_api_key: str = Header(default="")):
+    check_key(x_api_key)
+    j = load_job(jid)
+    if not j:
+        raise HTTPException(404, "job não encontrado")
+    return public_job(j)
+
+
+@app.get("/files/{name}")
+def get_file(name: str):
+    # público de propósito: a API do Instagram precisa baixar o vídeo. O id é um UUID aleatório.
+    if not name.endswith(".mp4") or "/" in name or ".." in name:
+        raise HTTPException(404)
+    p = f"{DATA}/out/{name}"
+    if not os.path.exists(p):
+        raise HTTPException(404)
+    return FileResponse(p, media_type="video/mp4")

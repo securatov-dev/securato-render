@@ -1,0 +1,128 @@
+{
+  "tts": {
+    "voice_id": "SEU_VOICE_ID",
+    "text": "Você manda mensagem pra uma loja às três da manhã. E recebe resposta em dois segundos. Não tem ninguém acordado. Tem uma automação. Funciona assim: sua mensagem chega e dispara um gatilho. Esse gatilho liga um fluxo, tipo uma linha de montagem digital. Uma inteligência artificial lê o que você escreveu e entende o que você quer. Depois consulta o sistema da loja: estoque, preço, prazo de entrega. E monta a resposta em segundos. Mas a parte mais inteligente é outra: quando a conversa complica, a automação chama um humano e sai de cena. Segue pra entender como a internet funciona por dentro."
+  },
+  "ref": "post-2026-12-03-automacao",
+  "keywords": [
+    "automação",
+    "gatilho",
+    "fluxo",
+    "humano",
+    "estoque",
+    "preço",
+    "prazo"
+  ],
+  "scenes": [
+    {
+      "type": "chat",
+      "start": "s0",
+      "end": "e1+0.2",
+      "clock": "03:00",
+      "clock_sub": "MADRUGADA",
+      "contact": "Loja de Tênis",
+      "messages": [
+        {
+          "text": "Oi! Tem o tênis no 42?",
+          "from": "me",
+          "at": "s0+0.8"
+        },
+        {
+          "text": "Tem sim! Entrega amanhã.",
+          "from": "them",
+          "at": "w:resposta"
+        }
+      ],
+      "badge": {
+        "text": "RESPONDEU EM 2s",
+        "at": "w:dois"
+      }
+    },
+    {
+      "type": "stamp",
+      "start": "s2",
+      "end": "e3+0.3",
+      "text": "AUTOMAÇÃO",
+      "at": "w:automação",
+      "sub": {
+        "text": "0 PESSOAS ONLINE",
+        "at": "s2"
+      }
+    },
+    {
+      "type": "flow",
+      "start": "s4",
+      "end": "e8+0.2",
+      "rail_at": "w:fluxo",
+      "titles": [
+        {
+          "text": "COMO FUNCIONA",
+          "at": "s4"
+        },
+        {
+          "text": "LINHA DE MONTAGEM DIGITAL",
+          "at": "w:montagem"
+        }
+      ],
+      "nodes": [
+        {
+          "title": "GATILHO",
+          "sub": "chegou mensagem nova",
+          "icon": "bolt",
+          "at": "w:gatilho"
+        },
+        {
+          "title": "INTELIGÊNCIA ARTIFICIAL",
+          "sub": "lê e entende a intenção",
+          "icon": "ai",
+          "at": "s6"
+        },
+        {
+          "title": "CONSULTA O SISTEMA",
+          "icon": "db",
+          "at": "s7",
+          "chips": [
+            {
+              "text": "estoque",
+              "at": "w:estoque"
+            },
+            {
+              "text": "preço",
+              "at": "w:preço"
+            },
+            {
+              "text": "prazo",
+              "at": "w:prazo"
+            }
+          ]
+        },
+        {
+          "title": "RESPOSTA ENVIADA",
+          "sub": "tudo em segundos",
+          "icon": "check",
+          "at": "s8"
+        }
+      ]
+    },
+    {
+      "type": "handoff",
+      "start": "s9",
+      "end": "e9+0.2",
+      "kicker": "A PARTE MAIS",
+      "title": "INTELIGENTE",
+      "message": {
+        "text": "Veio errado, quero trocar!",
+        "at": "w:quando"
+      },
+      "handoff_at": "w:humano",
+      "badge": {
+        "text": "HUMANO ASSUMIU A CONVERSA",
+        "at": "w:cena"
+      }
+    }
+  ],
+  "cta": {
+    "at": "s-1"
+  },
+  "caption": "Quem responde a loja às 3 da manhã?\n\n#automacao #ia #whatsapp"
+}
