@@ -370,6 +370,14 @@ def _load_img(src):
         return _IMG[src]
     from PIL import Image
     import io, os
+    pub = os.environ.get("PUBLIC_URL", "").rstrip("/")
+    if pub and str(src).startswith(pub + "/assets/"):
+        local = os.path.join(os.environ.get("DATA_DIR", "/data"), "assets", str(src).rsplit("/", 1)[1])
+        if os.path.exists(local):
+            src_local = local
+            im = Image.open(src_local).convert("RGB")
+            _IMG[src] = im
+            return im
     if str(src).startswith("http"):
         import httpx
         r = httpx.get(src, timeout=60, follow_redirects=True)

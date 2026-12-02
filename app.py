@@ -17,6 +17,7 @@ KEEP_DAYS = float(os.environ.get("KEEP_DAYS", "7"))
 os.makedirs(f"{DATA}/jobs", exist_ok=True)
 os.makedirs(f"{DATA}/out", exist_ok=True)
 os.makedirs(f"{DATA}/audio", exist_ok=True)
+os.makedirs(f"{DATA}/assets", exist_ok=True)
 
 app = FastAPI(title="Securato Render", version="1.0")
 Q: "queue.Queue[str]" = queue.Queue()
@@ -118,10 +119,16 @@ def worker():
             save_job(job)
         cb = job.get("callback_url")
         if cb:
-            try:
-                httpx.post(cb, json=public_job(job), timeout=20)
-            except Exception:
-                pass
+            for tent in range(5):
+                try:
+                    r = httpx.post(cb, json=public_job(job), timeout=20)
+                    if r.status_code < 400:
+                        job["callback_ok"] = True
+                        break
+                except Exception:
+                    pass
+                time.sleep(5 * (tent + 1))
+            save_job(job)
         Q.task_done()
 
 
@@ -199,6 +206,38 @@ def get_job(jid: str, x_api_key: str = Header(default="")):
     if not j:
         raise HTTPException(404, "job não encontrado")
     return public_job(j)
+
+
+@app.post("/assets")
+async def save_asset(request: Request, x_api_key: str = Header(default="")):
+    """Baixa uma imagem de uma URL (ex.: geração do ElevenLabs, que expira) e guarda com URL permanente."""
+    check_key(x_api_key)
+    body = await request.json()
+    url = body.get("url")
+    if not url:
+        raise HTTPException(400, "informe url")
+    with httpx.Client(timeout=120, follow_redirects=True) as c:
+        r = c.get(url)
+        r.raise_for_status()
+    from PIL import Image
+    import io
+    im = Image.open(io.BytesIO(r.content)).convert("RGB")
+    if max(im.size) > 2048:
+        im.thumbnail((2048, 2048))
+    aid = uuid.uuid4().hex
+    im.save(f"{DATA}/assets/{aid}.jpg", quality=90)
+    base = PUBLIC_URL or str(request.base_url).rstrip("/")
+    return {"id": aid, "url": f"{base}/assets/{aid}.jpg", "width": im.width, "height": im.height}
+
+
+@app.get("/assets/{name}")
+def get_asset(name: str):
+    if not name.endswith(".jpg") or "/" in name or ".." in name:
+        raise HTTPException(404)
+    p = f"{DATA}/assets/{name}"
+    if not os.path.exists(p):
+        raise HTTPException(404)
+    return FileResponse(p, media_type="image/jpeg")
 
 
 @app.get("/files/{name}")

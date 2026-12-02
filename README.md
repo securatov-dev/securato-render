@@ -15,6 +15,8 @@ Serviço que transforma **narração + roteiro de cenas (JSON)** em Reel vertica
 | POST | `/render` | `X-API-Key` | cria um job → `{id, status_url, video_url}` |
 | GET | `/jobs/{id}` | `X-API-Key` | `queued` → `processing` (com `progress`) → `done` / `error` |
 | GET | `/files/{id}.mp4` | pública* | o vídeo pronto |
+| POST | `/assets` | `X-API-Key` | `{url}` → baixa uma imagem e devolve uma URL permanente (pra fotos geradas que expiram) |
+| GET | `/assets/{id}.jpg` | pública | a imagem guardada |
 
 \* Pública de propósito: a API de publicação do Instagram baixa o vídeo por URL. O id é um UUID aleatório.
 
@@ -75,6 +77,7 @@ As âncoras permitem que a IA monte o roteiro **sem saber os tempos do áudio**.
 | `flow` | `titles[{text,at}]`, `nodes[{title, sub?, icon: bolt\|ai\|db\|check, at, chips[{text,at}]?}]` (até 4), `rail_at?`, `badge{text,at}?` |
 | `target` | `text`, `at?`, `label{text,at}?` (mira travando) |
 | `handoff` | `kicker?`, `title?`, `message{text,at}?`, `handoff_at`, `badge{text,at}?` (IA → humano) |
+| `photo` | `image` (URL/caminho), `mode`: `full`\|`card`, `focus`[x,y], `zoom_from`, `zoom_to`, `kicker?`, `lines[]?`, `accent_line?`, `label{text,at}?`, `target{x,y,at}?` |
 | `counter` | `from`, `to`, `decimals?`, `prefix?`, `suffix?`, `label?` |
 
 Toda cena tem `start` e `end`. Exemplos completos estão em `examples/`.
