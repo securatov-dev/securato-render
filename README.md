@@ -81,6 +81,8 @@ As âncoras permitem que a IA monte o roteiro **sem saber os tempos do áudio**.
 | `handoff` | `kicker?`, `title?`, `message{text,at}?`, `handoff_at`, `badge{text,at}?` (IA → humano) |
 | `photo` | `image` (URL/caminho), `mode`: `full`\|`card`, `focus`[x,y], `zoom_from`, `zoom_to`, `kicker?`, `lines[]?`, `accent_line?`, `label{text,at}?`, `target{x,y,at}?` |
 | `lista` | formato estético: `image`, `focus`, `blur` (padrão 3), `grain` (0.06), `dark` (0.42), `kicker?`, `hook[]` (1-3 linhas grandes), `accent_line`, `items[{text, sub?, at}]` (até 5, numerados) |
+| `meme` | humor estilo tweet: `beats[{tag?, text, image, focus?, at}]` (texto em cima, foto embaixo, troca em batidas) |
+| `cortes` | fotos em cortes rápidos: `kicker?`, `beats[{image, focus?, text, sub?, accent?, at}]`, `blur`, `grain` |
 | `counter` | `from`, `to`, `decimals?`, `prefix?`, `suffix?`, `label?` |
 
 Toda cena tem `start` e `end`. Exemplos completos estão em `examples/`.

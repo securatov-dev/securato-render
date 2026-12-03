@@ -587,7 +587,116 @@ def lista(frame, d, t, s, a):
     return d
 
 
+# ---------------------------------------------------------------- humor e fotos com movimento
+def _wrap(d, txt, font, maxw):
+    out, cur = [], ""
+    for w in txt.split():
+        t = (cur + " " + w).strip()
+        if d.textlength(t, font=font) <= maxw or not cur:
+            cur = t
+        else:
+            out.append(cur)
+            cur = w
+    if cur:
+        out.append(cur)
+    return out
+
+
+def _beat_now(beats, t, st):
+    cur, idx = None, -1
+    for i, b in enumerate(beats):
+        if t >= _at(b, "at", st):
+            cur, idx = b, i
+    return cur, idx
+
+
+def meme(frame, d, t, s, a):
+    """Meme estilo "tweet": fundo escuro, texto em cima, foto/reação embaixo; a piada vem em batidas.
+    beats[{text, image, focus?, at}] (cada batida troca texto + foto, corte seco com leve punch),
+    tag? (selo pequeno acima do texto, ex. "POV", "EXPECTATIVA")"""
+    from PIL import Image
+    st = s["start"]
+    beats = s.get("beats", [])
+    b, i = _beat_now(beats, t, st)
+    if b is None:
+        return d
+    bt = _at(b, "at", st)
+    d.rectangle([0, 0, W, H], fill=c(BG, a))
+    y = 330
+    tag = b.get("tag") or s.get("tag")
+    if tag:
+        tf = F("mono", 30)
+        bb = d.textbbox((94, y), tag, font=tf, anchor="lm")
+        rrect(d, [bb[0] - 14, bb[1] - 12, bb[2] + 14, bb[3] + 12], 10, fill=c(ACC, 0.14 * a), outline=c(ACC, 0.8 * a), width=2)
+        text(d, (94, y), tag, tf, ACC, a, anchor="lm")
+        y += 80
+    f = F("semi", int(s.get("text_size", 58)))
+    lines = _wrap(d, b.get("text", ""), f, 920)
+    for ln in lines:
+        text(d, (80, y), ln, f, WHITE, a, anchor="lm")
+        y += int(f.size * 1.28)
+    y += 30
+    img_h = H - y - 40
+    if b.get("image") and img_h > 300:
+        try:
+            src = _soft(_load_img(b["image"]), float(s.get("blur", 0.6)), float(s.get("grain", 0.05)))
+            k = eo(prog(t, bt, bt + 0.22))
+            z = lerp(1.10, 1.03, k) + 0.03 * prog(t, bt, bt + 4)
+            fx, fy = (b.get("focus") or [0.5, 0.4])[:2]
+            im = _cover(src, 1000, img_h, z, fx, fy)
+            m = Image.new("L", im.size, 0)
+            ImageDraw.Draw(m).rounded_rectangle([0, 0, im.width - 1, im.height - 1], 28, fill=int(255 * a))
+            frame.paste(im, (40, y), m)
+            d = ImageDraw.Draw(frame, "RGBA")
+        except Exception:
+            pass
+    return d
+
+
+def cortes(frame, d, t, s, a):
+    """Fotos em cortes rápidos (photo dump) com punch-in, grão e flash curto na troca.
+    kicker? (fixo no topo), beats[{image, focus?, text, sub?, at}], blur (0.8), grain (0.07)"""
+    from PIL import Image, ImageEnhance
+    st = s["start"]
+    beats = s.get("beats", [])
+    b, i = _beat_now(beats, t, st)
+    if b is None:
+        return d
+    bt = _at(b, "at", st)
+    try:
+        src = _soft(_load_img(b["image"]), float(s.get("blur", 0.8)), float(s.get("grain", 0.07)))
+    except Exception:
+        return d
+    k = eo(prog(t, bt, bt + 0.25))
+    z = lerp(1.16, 1.05, k) + 0.05 * prog(t, bt + 0.25, bt + 3)
+    fx, fy = (b.get("focus") or [0.5, 0.4])[:2]
+    img = _cover(src, W, H, z, fx, fy)
+    img = ImageEnhance.Color(img).enhance(0.88)
+    dark = Image.new("RGB", (W, H), BG)
+    img = Image.composite(dark, img, _dark_overlay(W, H, float(s.get("dark", 0.28))))
+    if a < 1:
+        img = Image.blend(frame, img, a)
+    frame.paste(img, (0, 0))
+    d = ImageDraw.Draw(frame, "RGBA")
+    fl = 1 - prog(t, bt, bt + 0.1)
+    if fl > 0 and i > 0:
+        d.rectangle([0, 0, W, H], fill=(255, 255, 255, int(150 * fl * a)))
+    if s.get("kicker"):
+        label(d, CX, 400, s["kicker"], a, ACC, 32)
+    q = pop(t, bt + 0.12, 0.3)
+    tf = fit(d, b.get("text", ""), "black", 92, 960)
+    text(d, (CX + 4, 1230 + 5), b.get("text", ""), tf, (0, 0, 0), 0.5 * q * a)
+    text(d, (CX, lerp(1260, 1230, q)), b.get("text", ""), tf, ACC if b.get("accent") else WHITE, q * a)
+    if b.get("sub"):
+        q2 = eo(prog(t, bt + 0.3, bt + 0.6))
+        sf = fit(d, b["sub"], "semi", 44, 940)
+        text(d, (CX, 1340), b["sub"], sf, (225, 232, 228), q2 * a)
+    return d
+
+
 SCENES = {
+    "meme": meme,
+    "cortes": cortes,
     "lista": lista,
     "headline": headline,
     "stamp": stamp_scene,
