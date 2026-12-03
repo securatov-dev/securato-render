@@ -45,7 +45,7 @@ Serviço que transforma **narração + roteiro de cenas (JSON)** em Reel vertica
 }
 ```
 
-**Formato só música** (sem narração): `"captions": false`, `"duration": 14`, `"audio_url"` = a música (corta e faz fade sozinho), tempos em segundos.
+**Formato só música** (sem narração): `"captions": false`, `"duration": 14`, `"audio_url"` = a música (corta e faz fade sozinho; `"music_start"`: segundos ou `"auto"` (padrão), que pula a introdução calma), tempos em segundos.
 
 **Áudio**, escolha um:
 - `tts`: o serviço gera a voz no ElevenLabs **com timestamps**, e a legenda sai sincronizada palavra por palavra (recomendado)

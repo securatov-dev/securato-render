@@ -290,6 +290,25 @@ def detect_segments(audio_path, script=None, noise="-35dB", min_silence=0.25):
     return segs
 
 
+def music_auto_start(audio_path, max_frac=0.45):
+    """Pula a introdução calma: acha o 1º ponto em que a música chega perto da energia "cheia" dela."""
+    import array, math
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", audio_path, "-ac", "1", "-ar", "4000", "-f", "s16le", "-"],
+                         capture_output=True).stdout
+    a = array.array("h")
+    a.frombytes(raw[: len(raw) // 2 * 2])
+    win = 2000  # 0,5 s
+    rms = [math.sqrt(sum(x * x for x in a[i:i + win]) / win) for i in range(0, len(a) - win, win)]
+    if len(rms) < 8:
+        return 0.0
+    ref = sorted(rms)[int(len(rms) * 0.75)]
+    lim = int(len(rms) * max_frac)
+    for i, r in enumerate(rms[:lim]):
+        if r >= 0.7 * ref:
+            return max(0.0, i * 0.5 - 0.25)
+    return 0.0
+
+
 def render_video(spec, audio_path, out_path, progress=None, preset="veryfast", crf=18):
     music = spec.get("captions") is False
     duration = float(spec.get("duration") or probe_duration(audio_path))
@@ -299,12 +318,16 @@ def render_video(spec, audio_path, out_path, progress=None, preset="veryfast", c
         spec = {**spec, "segments": detect_segments(audio_path, spec.get("script"))}
     v = Video(spec, duration)
     tmp = out_path + ".part.mp4"
-    af = []
-    if music:  # música de fundo: entra suave, sai suave e corta no fim do vídeo
+    af, ss = [], []
+    if music:
+        st = spec.get("music_start", "auto")
+        st = music_auto_start(audio_path) if st == "auto" else float(st or 0)
+        if st > 0:
+            ss = ["-ss", f"{st:.2f}"]  # música de fundo: entra suave, sai suave e corta no fim do vídeo
         vol = float(spec.get("music_volume", 0.9))
         af = ["-af", f"volume={vol},afade=t=in:d=0.6,afade=t=out:st={max(0, duration - 1.8):.2f}:d=1.8"]
     p = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}",
-                          "-r", str(FPS), "-i", "-", "-i", audio_path, "-map", "0:v", "-map", "1:a", *af,
+                          "-r", str(FPS), "-i", "-", *ss, "-i", audio_path, "-map", "0:v", "-map", "1:a", *af,
                           "-c:v", "libx264", "-preset", preset, "-crf", str(crf), "-pix_fmt", "yuv420p",
                           "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", tmp],
                          stdin=subprocess.PIPE)
