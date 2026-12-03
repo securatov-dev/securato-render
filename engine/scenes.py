@@ -442,17 +442,18 @@ def photo(frame, d, t, s, a):
         # com linhas grandes o bloco sobe pra caber kicker + 2 linhas + label acima da legenda (1480)
         y = 940 if s.get("lines") else 1060
     else:
-        cw, chh = 860, 1000
+        cw, chh = 860, 900
         img = _cover(src, cw, chh, z, fx, fy)
         img = ImageEnhance.Color(img).enhance(0.85)
         m = Image.new("L", (cw, chh), 0)
         ImageDraw.Draw(m).rounded_rectangle([0, 0, cw - 1, chh - 1], 40, fill=int(255 * a))
         q = eo(prog(t, st, st + 0.4))
-        oy = int(330 + (1 - q) * 60)
+        oy = int(370 + (1 - q) * 60)
         frame.paste(img, (110, oy), m)
         d = ImageDraw.Draw(frame, "RGBA")
         rrect(d, [110, oy, 110 + cw, oy + chh], 40, outline=c(ACC, 0.9 * a), width=4)
-        y = oy + chh + 90
+        # card: kicker acima do card, label logo abaixo (nada empilhado nem em cima da legenda)
+        y = 290
     tg = s.get("target")
     if tg:
         q = eo(prog(t, _at(tg, "at", st + 0.6), _at(tg, "at", st + 0.6) + 0.6))
@@ -472,7 +473,7 @@ def photo(frame, d, t, s, a):
     if lab:
         q = eo(prog(t, _at(lab, "at", st + 1), _at(lab, "at", st + 1) + 0.3))
         if mode == "card":
-            ly = y - 160
+            ly = 370 + chh + 75
         elif lines:
             ly = y + len(lines) * 120 + 30  # logo abaixo das linhas, sem sobrepor
         else:
