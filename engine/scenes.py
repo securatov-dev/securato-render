@@ -390,6 +390,71 @@ def _load_img(src):
     return im
 
 
+class _VideoReader:
+    """Lê quadros de um vídeo (clipe real do Vinicius) em ordem, via ffmpeg, sem guardar tudo na memória."""
+
+    def __init__(self, path):
+        import subprocess, json as _j
+        self.path = path
+        info = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height",
+                               "-of", "json", path], capture_output=True, text=True, check=True)
+        st = _j.loads(info.stdout)["streams"][0]
+        self.w, self.h = int(st["width"]), int(st["height"])
+        self.proc = None
+        self.pos = -1
+        self.last = None
+
+    def _open(self, t0):
+        import subprocess
+        if self.proc:
+            self.proc.kill()
+        self.proc = subprocess.Popen(["ffmpeg", "-v", "error", "-ss", f"{max(0, t0):.3f}", "-i", self.path, "-r", "30",
+                                      "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], stdout=subprocess.PIPE,
+                                     stderr=subprocess.DEVNULL)
+        self.pos = int(round(max(0, t0) * 30)) - 1
+        self.last = None
+
+    def frame(self, t):
+        from PIL import Image
+        n = int(round(max(0, t) * 30))
+        if self.proc is None or n < self.pos or n > self.pos + 90:
+            self._open(n / 30)
+        size = self.w * self.h * 3
+        while self.pos < n:
+            buf = self.proc.stdout.read(size)
+            if len(buf) < size:  # acabou o vídeo: segura o último quadro
+                break
+            self.last = buf
+            self.pos += 1
+        if self.last is None:
+            return Image.new("RGB", (self.w, self.h), (10, 14, 12))
+        return Image.frombytes("RGB", (self.w, self.h), self.last)
+
+
+_VID = {}
+
+
+def _load_video(src):
+    if src in _VID:
+        return _VID[src]
+    import os
+    pub = os.environ.get("PUBLIC_URL", "").rstrip("/")
+    path = src
+    if pub and str(src).startswith(pub + "/assets/"):
+        local = os.path.join(os.environ.get("DATA_DIR", "/data"), "assets", str(src).rsplit("/", 1)[1])
+        if os.path.exists(local):
+            path = local
+    if str(path).startswith("http"):
+        import httpx, tempfile
+        r = httpx.get(path, timeout=120, follow_redirects=True)
+        r.raise_for_status()
+        fd, path = tempfile.mkstemp(suffix=".mp4")
+        os.write(fd, r.content)
+        os.close(fd)
+    _VID[src] = _VideoReader(path)
+    return _VID[src]
+
+
 def _cover(im, w, h, zoom, fx, fy):
     from PIL import Image
     s = max(w / im.width, h / im.height) * zoom
@@ -423,7 +488,11 @@ def photo(frame, d, t, s, a):
     from PIL import Image, ImageEnhance
     st, en = s["start"], s["end"]
     try:
-        src = _load_img(s["image"])
+        if s.get("video"):
+            # clipe real: quadro do vídeo no tempo da cena (+ video_start)
+            src = _load_video(s["video"]).frame(float(s.get("video_start", 0)) + max(0.0, t - st))
+        else:
+            src = _load_img(s["image"])
     except Exception:
         return d
     p = clamp((t - st) / max(0.1, en - st))

@@ -216,19 +216,39 @@ async def save_asset(request: Request, x_api_key: str = Header(default="")):
     url = body.get("url")
     if not url:
         raise HTTPException(400, "informe url")
-    with httpx.Client(timeout=120, follow_redirects=True) as c:
-        r = c.get(url)
-        r.raise_for_status()
+    if url.startswith("data:"):
+        # upload direto (arquivo mandado pelo Vinicius): data:<mime>;base64,<...>
+        head, _, b64 = url.partition(",")
+        ctype = head[5:].split(";")[0]
+        content = base64.b64decode(b64)
+    else:
+        with httpx.Client(timeout=120, follow_redirects=True) as c:
+            r = c.get(url)
+            r.raise_for_status()
+        ctype = r.headers.get("content-type", "")
+        content = r.content
     base = PUBLIC_URL or str(request.base_url).rstrip("/")
-    ctype = r.headers.get("content-type", "")
+    if body.get("kind") == "video" or ctype.startswith("video/"):
+        import subprocess
+        aid = uuid.uuid4().hex
+        raw = f"{DATA}/assets/{aid}.src"
+        with open(raw, "wb") as f:
+            f.write(content)
+        out = f"{DATA}/assets/{aid}.mp4"
+        # normaliza: aplica rotação, h264, 30 fps, sem áudio
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", raw, "-an", "-r", "30", "-c:v", "libx264", "-crf", "18",
+                        "-preset", "veryfast", "-pix_fmt", "yuv420p", "-movflags", "+faststart", out], check=True)
+        os.remove(raw)
+        return {"id": aid, "url": f"{base}/assets/{aid}.mp4", "kind": "video"}
     if body.get("kind") == "audio" or ctype.startswith("audio/"):
         aid = uuid.uuid4().hex
         with open(f"{DATA}/assets/{aid}.mp3", "wb") as f:
-            f.write(r.content)
+            f.write(content)
         return {"id": aid, "url": f"{base}/assets/{aid}.mp3", "kind": "audio"}
     from PIL import Image
     import io
-    im = Image.open(io.BytesIO(r.content)).convert("RGB")
+    from PIL import ImageOps
+    im = ImageOps.exif_transpose(Image.open(io.BytesIO(content))).convert("RGB")
     if max(im.size) > 2048:
         im.thumbnail((2048, 2048))
     aid = uuid.uuid4().hex
@@ -238,12 +258,14 @@ async def save_asset(request: Request, x_api_key: str = Header(default="")):
 
 @app.get("/assets/{name}")
 def get_asset(name: str):
-    if not (name.endswith(".jpg") or name.endswith(".mp3")) or "/" in name or ".." in name:
+    types = {".jpg": "image/jpeg", ".mp3": "audio/mpeg", ".mp4": "video/mp4"}
+    ext = name[-4:]
+    if ext not in types or "/" in name or ".." in name:
         raise HTTPException(404)
     p = f"{DATA}/assets/{name}"
     if not os.path.exists(p):
         raise HTTPException(404)
-    return FileResponse(p, media_type="audio/mpeg" if name.endswith(".mp3") else "image/jpeg")
+    return FileResponse(p, media_type=types[ext])
 
 
 @app.get("/files/{name}")
