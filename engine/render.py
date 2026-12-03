@@ -218,7 +218,8 @@ class Video:
             words = words_from_alignment(spec["alignment"])
         else:
             words = words_from_segments(spec.get("segments", []))
-        self.chunks = chunk_words(words, int(spec.get("words_per_caption", 4)))
+        # formato "musica": sem narração, sem legenda palavra por palavra
+        self.chunks = [] if spec.get("captions") is False else chunk_words(words, int(spec.get("words_per_caption", 4)))
         sents = build_anchors(words)
         spec = {**spec, "scenes": resolve_tree(spec.get("scenes", []), words, sents),
                 "cta": resolve_tree(spec.get("cta") or {}, words, sents)}
@@ -290,13 +291,20 @@ def detect_segments(audio_path, script=None, noise="-35dB", min_silence=0.25):
 
 
 def render_video(spec, audio_path, out_path, progress=None, preset="veryfast", crf=18):
+    music = spec.get("captions") is False
     duration = float(spec.get("duration") or probe_duration(audio_path))
-    if not spec.get("alignment") and not spec.get("segments"):
+    if music:
+        spec = {**spec, "segments": []}
+    elif not spec.get("alignment") and not spec.get("segments"):
         spec = {**spec, "segments": detect_segments(audio_path, spec.get("script"))}
     v = Video(spec, duration)
     tmp = out_path + ".part.mp4"
+    af = []
+    if music:  # música de fundo: entra suave, sai suave e corta no fim do vídeo
+        vol = float(spec.get("music_volume", 0.9))
+        af = ["-af", f"volume={vol},afade=t=in:d=0.6,afade=t=out:st={max(0, duration - 1.8):.2f}:d=1.8"]
     p = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}",
-                          "-r", str(FPS), "-i", "-", "-i", audio_path, "-map", "0:v", "-map", "1:a",
+                          "-r", str(FPS), "-i", "-", "-i", audio_path, "-map", "0:v", "-map", "1:a", *af,
                           "-c:v", "libx264", "-preset", preset, "-crf", str(crf), "-pix_fmt", "yuv420p",
                           "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", tmp],
                          stdin=subprocess.PIPE)

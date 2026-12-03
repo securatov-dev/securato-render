@@ -45,6 +45,8 @@ Serviço que transforma **narração + roteiro de cenas (JSON)** em Reel vertica
 }
 ```
 
+**Formato só música** (sem narração): `"captions": false`, `"duration": 14`, `"audio_url"` = a música (corta e faz fade sozinho), tempos em segundos.
+
 **Áudio**, escolha um:
 - `tts`: o serviço gera a voz no ElevenLabs **com timestamps**, e a legenda sai sincronizada palavra por palavra (recomendado)
 - `audio_url` ou `audio_base64` + `alignment` (formato do ElevenLabs `/with-timestamps`)
@@ -78,6 +80,7 @@ As âncoras permitem que a IA monte o roteiro **sem saber os tempos do áudio**.
 | `target` | `text`, `at?`, `label{text,at}?` (mira travando) |
 | `handoff` | `kicker?`, `title?`, `message{text,at}?`, `handoff_at`, `badge{text,at}?` (IA → humano) |
 | `photo` | `image` (URL/caminho), `mode`: `full`\|`card`, `focus`[x,y], `zoom_from`, `zoom_to`, `kicker?`, `lines[]?`, `accent_line?`, `label{text,at}?`, `target{x,y,at}?` |
+| `lista` | formato estético: `image`, `focus`, `blur` (padrão 3), `grain` (0.06), `dark` (0.42), `kicker?`, `hook[]` (1-3 linhas grandes), `accent_line`, `items[{text, sub?, at}]` (até 5, numerados) |
 | `counter` | `from`, `to`, `decimals?`, `prefix?`, `suffix?`, `label?` |
 
 Toda cena tem `start` e `end`. Exemplos completos estão em `examples/`.

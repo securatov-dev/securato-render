@@ -219,6 +219,13 @@ async def save_asset(request: Request, x_api_key: str = Header(default="")):
     with httpx.Client(timeout=120, follow_redirects=True) as c:
         r = c.get(url)
         r.raise_for_status()
+    base = PUBLIC_URL or str(request.base_url).rstrip("/")
+    ctype = r.headers.get("content-type", "")
+    if body.get("kind") == "audio" or ctype.startswith("audio/"):
+        aid = uuid.uuid4().hex
+        with open(f"{DATA}/assets/{aid}.mp3", "wb") as f:
+            f.write(r.content)
+        return {"id": aid, "url": f"{base}/assets/{aid}.mp3", "kind": "audio"}
     from PIL import Image
     import io
     im = Image.open(io.BytesIO(r.content)).convert("RGB")
@@ -226,18 +233,17 @@ async def save_asset(request: Request, x_api_key: str = Header(default="")):
         im.thumbnail((2048, 2048))
     aid = uuid.uuid4().hex
     im.save(f"{DATA}/assets/{aid}.jpg", quality=90)
-    base = PUBLIC_URL or str(request.base_url).rstrip("/")
     return {"id": aid, "url": f"{base}/assets/{aid}.jpg", "width": im.width, "height": im.height}
 
 
 @app.get("/assets/{name}")
 def get_asset(name: str):
-    if not name.endswith(".jpg") or "/" in name or ".." in name:
+    if not (name.endswith(".jpg") or name.endswith(".mp3")) or "/" in name or ".." in name:
         raise HTTPException(404)
     p = f"{DATA}/assets/{name}"
     if not os.path.exists(p):
         raise HTTPException(404)
-    return FileResponse(p, media_type="image/jpeg")
+    return FileResponse(p, media_type="audio/mpeg" if name.endswith(".mp3") else "image/jpeg")
 
 
 @app.get("/files/{name}")

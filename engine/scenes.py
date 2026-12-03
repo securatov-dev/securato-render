@@ -481,7 +481,114 @@ def photo(frame, d, t, s, a):
     return d
 
 
+# ---------------------------------------------------------------- lista (formato estético)
+_SOFT = {}
+
+
+def _soft(im, blur, grain):
+    """Desfoque + grão aplicados uma vez na foto original (cache): tira o "lisinho de IA"."""
+    from PIL import Image, ImageFilter
+    import random
+    if blur <= 0 and grain <= 0:
+        return im
+    k = (id(im), blur, grain)
+    if k not in _SOFT:
+        out = im.filter(ImageFilter.GaussianBlur(blur * max(im.size) / 1920)) if blur > 0 else im
+        if grain > 0:
+            rnd = random.Random(7)
+            n = Image.effect_noise(out.size, 64).convert("RGB")
+            out = Image.blend(out, n, grain)
+        _SOFT[k] = out
+    return _SOFT[k]
+
+
+_DARK = {}
+
+
+def _dark_overlay(w, h, k):
+    """Escurece a foto inteira (k) e mais embaixo, pra texto branco ler em qualquer foto."""
+    from PIL import Image
+    key = (w, h, k)
+    if key not in _DARK:
+        g = Image.new("L", (1, h), 0)
+        for y in range(h):
+            base = k
+            top = max(0.0, 1 - y / (h * 0.22)) * 0.35
+            bottom = max(0.0, (y - h * 0.45) / (h * 0.55)) ** 1.1 * 0.45
+            g.putpixel((0, y), int(255 * min(0.92, base + top + bottom)))
+        _DARK[key] = g.resize((w, h))
+    return _DARK[key]
+
+
+def lista(frame, d, t, s, a):
+    """Formato "foto estética + gancho + itens aparecendo um por um".
+    image, focus[fx,fy], zoom_from, zoom_to, dark 0..1 (escurecer, padrão 0.42),
+    kicker?, hook[] (1-3 linhas grandes, aparecem no 1º frame), accent_line (índice da linha verde),
+    items[{text, sub?, at}] (até 5; número automático 1, 2, 3...), numbered (padrão true)"""
+    from PIL import Image, ImageEnhance
+    st, en = s["start"], s["end"]
+    try:
+        src = _soft(_load_img(s["image"]), float(s.get("blur", 3)), float(s.get("grain", 0.06)))
+    except Exception:
+        return d
+    p = clamp((t - st) / max(0.1, en - st))
+    z = lerp(float(s.get("zoom_from", 1.03)), float(s.get("zoom_to", 1.12)), p)
+    fx, fy = (s.get("focus") or [0.5, 0.4])[:2]
+    img = _cover(src, W, H, z, fx, fy)
+    img = ImageEnhance.Color(img).enhance(0.85)
+    dark = Image.new("RGB", (W, H), BG)
+    img = Image.composite(dark, img, _dark_overlay(W, H, float(s.get("dark", 0.42))))
+    if a < 1:
+        img = Image.blend(frame, img, a)
+    frame.paste(img, (0, 0))
+    d = ImageDraw.Draw(frame, "RGBA")
+
+    y = 400
+    if s.get("kicker"):
+        q = eo(prog(t, st, st + 0.3))
+        label(d, CX, y, s["kicker"], q * a, ACC, 34)
+        y += 110
+    acc_i = s.get("accent_line")
+    hook = s.get("hook", [])[:3]
+    for i, ln in enumerate(hook):
+        q = pop(t, st + 0.05 + i * 0.12, 0.35)
+        f = fit(d, ln, "black", 104, 940)
+        yy = lerp(y + 26, y, q) + i * 118
+        text(d, (CX + 4, yy + 5), ln, f, (0, 0, 0), 0.55 * q * a)  # sombra
+        text(d, (CX, yy), ln, f, ACC if i == acc_i else WHITE, q * a)
+    y += len(hook) * 118 + 90
+
+    items = s.get("items", [])[:5]
+    numbered = s.get("numbered", True)
+    step = 165 if len(items) <= 4 else 140
+    x0 = 120
+    for i, it in enumerate(items):
+        at = _at(it, "at", st + 1.5 + i * 2)
+        q = eo(prog(t, at, at + 0.35))
+        if q <= 0:
+            continue
+        yy = y + i * step
+        dx = (1 - q) * 60
+        if numbered:
+            nf = F("black", 78)
+            num = str(i + 1)
+            text(d, (x0 + dx, yy), num, nf, ACC, q * a, anchor="lm")
+            tx = x0 + 95
+        else:
+            tx = x0
+        tf = fit(d, it["text"], "black", 58, W - tx - 70)
+        sub = it.get("sub")
+        ty = yy - 18 if sub else yy
+        text(d, (tx + 4 + dx, ty + 4), it["text"], tf, (0, 0, 0), 0.5 * q * a, anchor="lm")
+        text(d, (tx + dx, ty), it["text"], tf, WHITE, q * a, anchor="lm")
+        if sub:
+            sf = fit(d, sub, "semi", 34, W - tx - 70)
+            text(d, (tx + dx, yy + 34), sub, sf, (200, 210, 205), q * a, anchor="lm")
+    return d
+
+
 SCENES = {
+    "lista": lista,
     "headline": headline,
     "stamp": stamp_scene,
     "list": list_scene,
