@@ -439,7 +439,8 @@ def photo(frame, d, t, s, a):
             img = Image.blend(frame, img, a)
         frame.paste(img, (0, 0))
         d = ImageDraw.Draw(frame, "RGBA")
-        y = 1060
+        # com linhas grandes o bloco sobe pra caber kicker + 2 linhas + label acima da legenda (1480)
+        y = 940 if s.get("lines") else 1060
     else:
         cw, chh = 860, 1000
         img = _cover(src, cw, chh, z, fx, fy)
@@ -462,14 +463,21 @@ def photo(frame, d, t, s, a):
         label(d, CX, y, s["kicker"], q * a, ACC, 34)
         y += 120
     acc_i = s.get("accent_line")
-    for i, ln in enumerate(s.get("lines", [])[:2]):
+    lines = s.get("lines", [])[:2]
+    for i, ln in enumerate(lines):
         q = pop(t, _at(s, "lines_at", st + 0.3) + i * 0.15)
         f = fit(d, ln, "black", 110, 920)
         text(d, (CX, lerp(y + 30, y, q) + i * 120), ln, f, ACC if i == acc_i else WHITE, q * a)
     lab = s.get("label")
     if lab:
         q = eo(prog(t, _at(lab, "at", st + 1), _at(lab, "at", st + 1) + 0.3))
-        label(d, CX, (y - 160) if mode == "card" else 1340, lab["text"], q * a, ACC, 34)
+        if mode == "card":
+            ly = y - 160
+        elif lines:
+            ly = y + len(lines) * 120 + 30  # logo abaixo das linhas, sem sobrepor
+        else:
+            ly = 1340
+        label(d, CX, ly, lab["text"], q * a, ACC, 34)
     return d
 
 
